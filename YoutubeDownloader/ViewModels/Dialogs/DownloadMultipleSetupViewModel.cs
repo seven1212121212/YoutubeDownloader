@@ -77,6 +77,10 @@ public partial class DownloadMultipleSetupViewModel(
             return;
 
         var downloads = new List<DownloadViewModel>();
+        var reservedFilePaths = new HashSet<string>(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+        );
+
         foreach (var (i, video) in SelectedVideos.Index())
         {
             var baseFilePath = Path.Combine(
@@ -89,14 +93,23 @@ public partial class DownloadMultipleSetupViewModel(
                 )
             );
 
-            if (settingsService.ShouldSkipExistingFiles && File.Exists(baseFilePath))
+            if (
+                settingsService.ShouldSkipExistingFiles
+                && File.Exists(baseFilePath)
+                // Don't skip if the existing file is a file created for another download in
+                // the same batch (i.e. two different videos with the same output file name).
+                && !reservedFilePaths.Contains(baseFilePath)
+            )
+            {
                 continue;
+            }
 
             var filePath = Path.EnsureUniqueFilePath(baseFilePath);
 
             // Download does not start immediately, so lock in the file path to avoid conflicts
             Directory.CreateForFile(filePath);
             await File.WriteAllBytesAsync(filePath, []);
+            reservedFilePaths.Add(filePath);
 
             downloads.Add(
                 viewModelManager.GetDownloadViewModel(
